@@ -1,9 +1,9 @@
 {
-  "version": 6,
+  "version": 7,
   "files": {
     "main.py": {
-      "sha256": "ca31ee7ef7ab1ff0139ca795d280e2cdce05c12ad57ed0179735d73e3d267c60",
-      "size": 7227
+      "sha256": "ccb0f6cfa0abf2fef79ef8c2c4563b6ab35146a5069fa7a502b63a8d292c1cbf",
+      "size": 10678
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "Arreglos tras el primer arranque con camara: Wi-Fi tolera el estado conectando, credenciales en wifi.json y captura inicial en QVGA"
+  "notes": "Diagnostico de camara: escaneo SCCB, modos suaves y doble buffer a 10 MHz, reintento tras reinicio y pagina de diagnostico"
 }

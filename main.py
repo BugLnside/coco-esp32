@@ -17,6 +17,55 @@ led.value(0)
 
 cam = None
 ota = None
+DIAG = []
+
+
+def registrar(mensaje):
+    print(mensaje)
+    DIAG.append(str(mensaje))
+    if len(DIAG) > 40:
+        DIAG.pop(0)
+
+
+def _intentos_previos():
+    try:
+        import json
+        with open("intentos.json") as f:
+            return json.load(f)["n"]
+    except Exception:
+        return 0
+
+
+def _guardar_intentos(n):
+    try:
+        import json
+        with open("intentos.json", "w") as f:
+            json.dump({"n": n}, f)
+    except Exception:
+        pass
+
+
+def escanear_sensor():
+    # Arranca el reloj del sensor y busca quien responde en el bus SCCB
+    # (GPIO 4/5). OV2640 responde en 0x30; OV3660/OV5640 en 0x3c.
+    registrar("Escaneando el bus del sensor (SCCB en GPIO 4 y 5)...")
+    try:
+        from machine import I2C, Pin, PWM
+        pwm = PWM(Pin(15), freq=10000000, duty_u16=32768)
+        time.sleep_ms(150)
+        i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=100000)
+        encontrados = i2c.scan()
+        registrar("Sensores SCCB: %s" % [hex(x) for x in encontrados])
+        try:
+            i2c.deinit()
+        except Exception:
+            pass
+        pwm.deinit()
+        time.sleep_ms(100)
+        return encontrados
+    except Exception as e:
+        registrar("No pude escanear el bus del sensor: %s" % e)
+        return []
 
 
 def parpadear(veces, ms=150):
@@ -41,7 +90,7 @@ def iniciar_ota():
 def _probar_camara(nombre, kwargs):
     global cam
     from camera import Camera
-    print("Probando camara:", nombre)
+    registrar("Probando camara: %s" % nombre)
     intento = Camera(**kwargs)
     try:
         img = bytes(intento.capture())
@@ -55,7 +104,7 @@ def _probar_camara(nombre, kwargs):
             pass
         raise
     cam = intento
-    print("Camara lista con:", nombre)
+    registrar("Camara lista con: %s" % nombre)
     return cam
 
 
@@ -88,15 +137,20 @@ def _subir_a_vga():
             pass
 
 
+def _con_pines(pines, xclk, **extra):
+    kwargs = dict(pines)
+    kwargs["xclk_freq"] = xclk
+    kwargs.update(extra)
+    return kwargs
+
+
 def iniciar_camara():
     from camera import PixelFormat, FrameSize, GrabMode
-    base = {
-        "pixel_format": PixelFormat.JPEG,
-        "frame_size": FrameSize.QVGA,
-        "jpeg_quality": 85,
-        "fb_count": 2,
-        "grab_mode": GrabMode.LATEST,
-    }
+    try:
+        registrar("Memoria libre: %d bytes" % gc.mem_free())
+    except AttributeError:
+        pass
+    escanear_sensor()
     pines = {
         "data_pins": [11, 9, 8, 10, 12, 18, 17, 16],
         "vsync_pin": 6,
@@ -108,28 +162,51 @@ def iniciar_camara():
         "powerdown_pin": -1,
         "reset_pin": -1,
     }
-    con_20 = dict(pines)
-    con_20["xclk_freq"] = 20000000
-    con_20.update(base)
-    con_10 = dict(pines)
-    con_10["xclk_freq"] = 10000000
-    con_10.update(base)
+    suave = {
+        "pixel_format": PixelFormat.JPEG,
+        "frame_size": FrameSize.QVGA,
+        "jpeg_quality": 90,
+        "fb_count": 1,
+        "grab_mode": GrabMode.WHEN_EMPTY,
+    }
     intentos = [
-        ("configuracion de la placa Freenove", dict(base)),
-        ("pines FNK0085 a 20 MHz", con_20),
-        ("pines FNK0085 a 10 MHz", con_10),
+        ("placa Freenove, modo suave", dict(suave)),
+        # Los sensores OV3660/OV5640 piden 10 MHz y doble buffer.
+        ("pines a 10 MHz, doble buffer", _con_pines(pines, 10000000,
+            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QVGA,
+            jpeg_quality=85, fb_count=2, grab_mode=GrabMode.LATEST)),
+        ("pines a 10 MHz, modo suave", _con_pines(pines, 10000000, **suave)),
+        ("pines a 10 MHz, QQVGA doble buffer", _con_pines(pines, 10000000,
+            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QQVGA,
+            jpeg_quality=90, fb_count=2, grab_mode=GrabMode.LATEST)),
+        ("pines a 20 MHz, modo suave", _con_pines(pines, 20000000, **suave)),
     ]
     ultimo_error = None
     for nombre, kwargs in intentos:
         try:
             _probar_camara(nombre, kwargs)
             _subir_a_vga()
+            _guardar_intentos(0)
             return cam
         except Exception as e:
             ultimo_error = e
-            print("No funciono", nombre, ":", e)
+            registrar("No funciono %s : %s" % (nombre, e))
             gc.collect()
-            time.sleep_ms(300)
+            time.sleep_ms(800)
+    # Diagnostico: si el sensor entrega imagen en bruto pero no en JPEG,
+    # el problema esta en el modo JPEG y no en el cable ni en los pines.
+    try:
+        from camera import Camera
+        registrar("Probando camara: imagen en bruto RGB565")
+        intento = Camera(**_con_pines(pines, 10000000,
+            pixel_format=PixelFormat.RGB565, frame_size=FrameSize.QVGA,
+            fb_count=1, grab_mode=GrabMode.WHEN_EMPTY))
+        img = bytes(intento.capture())
+        intento.free_buffer()
+        registrar("El sensor entrega imagen en bruto: %d bytes" % len(img))
+        intento.deinit()
+    except Exception as e:
+        registrar("Tampoco entrega imagen en bruto: %s" % e)
     raise ultimo_error
 
 
@@ -188,14 +265,25 @@ def atender(conn):
         capturar_y_guardar()
         conn.send(b"HTTP/1.1 302 Found\r\nLocation: /\r\nConnection: close\r\n\r\n")
     else:
+        if cam is None:
+            cuerpo = (
+                "<h1>La camara no capturo todavia</h1>"
+                "<p>Diagnostico del arranque:</p><pre>%s</pre>"
+                "<p>Copia estas lineas en el chat o dime la de Sensores SCCB.</p>"
+                % "\n".join(DIAG)
+            )
+        else:
+            cuerpo = (
+                "<h1>Foto de la placa</h1>"
+                "<img src='/foto.jpg' style='max-width:100%'>"
+                "<p><a href='/nueva'>Capturar otra foto</a></p>"
+                "<p>Guarda la foto y mandamela en el chat para que te diga lo que veo.</p>"
+            )
         html = (
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width, initial-scale=1'>"
             "<title>Foto de la placa</title></head><body>"
-            "<h1>Foto de la placa</h1>"
-            "<img src='/foto.jpg' style='max-width:100%'>"
-            "<p><a href='/nueva'>Capturar otra foto</a></p>"
-            "<p>Guarda la foto y mandamela en el chat para que te diga lo que veo.</p>"
+            + cuerpo +
             "</body></html>"
         )
         _enviar(conn, "text/html; charset=utf-8", html.encode())
@@ -215,7 +303,10 @@ def servir():
     servidor.bind(("0.0.0.0", 80))
     servidor.listen(1)
     servidor.settimeout(0.5)
-    print("Foto lista en http://%s/" % ip_local())
+    if cam is None:
+        print("Diagnostico en http://%s/" % ip_local())
+    else:
+        print("Foto lista en http://%s/" % ip_local())
     while True:
         if ota is not None and ota.hay_actualizacion():
             servidor.close()
@@ -237,19 +328,26 @@ def main():
     try:
         iniciar_camara()
     except ImportError:
-        print("Falta el firmware con camara: graba el firmware de camara y reinicia.")
+        registrar("Falta el firmware con camara: graba el firmware de camara y reinicia.")
         parpadear(3, 300)
-        esperar_ota()
+        servir()
         return
     except Exception as e:
-        print("No pude iniciar la camara:", e)
+        registrar("No pude iniciar la camara: %s" % e)
         parpadear(3, 300)
-        esperar_ota()
+        previos = _intentos_previos()
+        if previos < 2:
+            _guardar_intentos(previos + 1)
+            registrar("Reinicio para reintentar con la camara limpia (%d de 2)" % (previos + 1))
+            time.sleep(1)
+            import machine
+            machine.reset()
+        servir()
         return
     try:
         capturar_y_guardar()
     except Exception as e:
-        print("No pude capturar la primera foto:", e)
+        registrar("No pude capturar la primera foto: %s" % e)
     servir()
 
 
