@@ -16,15 +16,27 @@ instalación inicial, una sola vez.
 3. Reinicia la placa (botón RST o desenchufa y enchufa).
 4. En la consola deberías ver, en orden:
    - `OTA: Wi-Fi conectado, IP ...`
-   - `OTA: version 3 - cambios: ['main.py', 'ota.py']` (o la versión que
-     anuncie el manifest en ese momento)
+   - `OTA: version 4 - cambios: ['main.py']` (o la versión que anuncie el
+     manifest en ese momento)
    - `OTA: revisare actualizaciones cada 120 segundos`
-   - `Parpadeo 1 de 5` … `Parpadeo 5 de 5`, mientras el LED integrado
-     parpadea cinco veces.
-5. Dime qué líneas salieron y si contaste los cinco parpadeos (o mándame
-   una foto de la consola) y seguimos desde ahí. Si sale `OTA: sin Wi-Fi`,
-   revisamos el SSID y la clave en la placa; el código guardado sigue
-   funcionando igual.
+5. Dime qué líneas salieron (o mándame una foto de la consola) y seguimos
+   desde ahí. Si sale `OTA: sin Wi-Fi`, revisamos el SSID y la clave en la
+   placa; el código guardado sigue funcionando igual.
+
+## Foto con la cámara
+
+La foto necesita un firmware MicroPython con cámara (el oficial no la
+trae). Es un cambio de una sola vez, como cuando instalaste MicroPython:
+
+1. Graba `firmware-camara-freenove-esp32s3.bin` en la dirección `0x0` con
+   ESPFlash, igual que hiciste con MicroPython.
+2. Vuelve a pegar `boot.py` con tu Wi-Fi (grabar el firmware puede borrar
+   los archivos de la placa) y reinicia.
+3. La placa captura una foto al arrancar, parpadea una vez y en la consola
+   imprime `Foto lista en http://<IP>/`.
+4. Abre esa dirección en el móvil (misma Wi-Fi), guarda la foto y
+   mándamela en el chat: te digo lo que veo. Con el enlace «Capturar otra
+   foto» haces una nueva.
 
 Usa la placa MicroPython marcada con cinta, no la del modelo FOMO.
 

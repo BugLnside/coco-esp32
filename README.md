@@ -13,12 +13,16 @@ automatica por OTA (Wi-Fi) desde este repositorio.
   Si algo falla, la placa sigue con el codigo que ya funcionaba. Descarga
   por api.github.com (sin la cache de 5 minutos de raw.githubusercontent)
   y solo usa raw como reserva.
-- `main.py` es el programa activo de la placa (ahora, version 2: parpadea
-  el LED integrado, GPIO 2, 5 veces al arrancar). Revisa si hay version
-  nueva cada 120 segundos en segundo plano y aplica la actualizacion
-  reiniciando la placa.
+- `main.py` es el programa activo de la placa (ahora, version 4: captura
+  una foto con la camara al arrancar y la sirve en http://<IP>/, con
+  /nueva para capturar otra). Revisa si hay version nueva cada 120
+  segundos en segundo plano y aplica la actualizacion reiniciando la placa.
+- La foto necesita el firmware MicroPython con modulo camera de
+  cnadler86/micropython-camera-API (variante FREENOVE_ESP32S3_CAM); con el
+  MicroPython oficial el programa avisa por consola y espera OTA.
 - `proyectos/` guarda los programas anteriores sin tocarlos (el freno
-  HC-SR04 del robot esta en `proyectos/freno-hcsr04.py`).
+  HC-SR04 del robot en `proyectos/freno-hcsr04.py` y el parpadeo del LED
+  en `proyectos/parpadeo-led-5.py`).
 - `manifest.json` anuncia la version actual y las huellas SHA-256.
   Se genera con `publicar.py` cada vez que Muse publica codigo nuevo.
 

@@ -1,14 +1,14 @@
 {
-  "version": 3,
+  "version": 4,
   "files": {
     "main.py": {
-      "sha256": "64b0502cd3eacdade62ef12d7af9bbdad3211a5e941e320a1a0b5b3deab96e01",
-      "size": 1035
+      "sha256": "0a0131c9bbce2ca9c469ea678cfe8db09584c7a0e6812adfb0593239c6c15533",
+      "size": 5059
     },
     "ota.py": {
       "sha256": "2efbfaca0575348317965bf2bd080f6bee2c509b95e4b6a288a952c1ea4e0441",
       "size": 4866
     }
   },
-  "notes": "OTA mas fiable: manifest y archivos por api.github.com sin cache; parpadea el LED 5 veces"
+  "notes": "Foto con la camara: captura al arrancar y la sirve en http://IP/ (necesita firmware con camara)"
 }
