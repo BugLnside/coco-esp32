@@ -16,7 +16,8 @@ instalación inicial, una sola vez.
 3. Reinicia la placa (botón RST o desenchufa y enchufa).
 4. En la consola deberías ver, en orden:
    - `OTA: Wi-Fi conectado, IP ...`
-   - `OTA: version 2 - cambios: ['main.py']`
+   - `OTA: version 3 - cambios: ['main.py', 'ota.py']` (o la versión que
+     anuncie el manifest en ese momento)
    - `OTA: revisare actualizaciones cada 120 segundos`
    - `Parpadeo 1 de 5` … `Parpadeo 5 de 5`, mientras el LED integrado
      parpadea cinco veces.

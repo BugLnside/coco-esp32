@@ -10,7 +10,9 @@ automatica por OTA (Wi-Fi) desde este repositorio.
   lee `manifest.json` y descarga `ota.py` y `main.py` solo si han cambiado.
 - `ota.py` es el cliente OTA: verifica cada archivo con SHA-256, lo compila
   antes de sustituir el anterior y guarda el anterior como copia `.bak`.
-  Si algo falla, la placa sigue con el codigo que ya funcionaba.
+  Si algo falla, la placa sigue con el codigo que ya funcionaba. Descarga
+  por api.github.com (sin la cache de 5 minutos de raw.githubusercontent)
+  y solo usa raw como reserva.
 - `main.py` es el programa activo de la placa (ahora, version 2: parpadea
   el LED integrado, GPIO 2, 5 veces al arrancar). Revisa si hay version
   nueva cada 120 segundos en segundo plano y aplica la actualizacion

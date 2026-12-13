@@ -12,6 +12,7 @@ import binascii
 import random
 
 BASE = "https://raw.githubusercontent.com/BugLnside/coco-esp32/main/"
+API = "https://api.github.com/repos/BugLnside/coco-esp32/contents/"
 
 _pendiente = None
 _vigilando = False
@@ -41,9 +42,31 @@ def _descargar(url):
         r.close()
 
 
+def _descargar_api(nombre):
+    # api.github.com sirve el archivo recien publicado, sin la cache de
+    # 5 minutos de raw.githubusercontent.com.
+    import urequests
+    r = urequests.get(API + nombre, headers={
+        "Accept": "application/vnd.github.raw+json",
+        "User-Agent": "coco-esp32-ota",
+    })
+    try:
+        if r.status_code != 200:
+            raise OSError("HTTP %s" % r.status_code)
+        return r.content
+    finally:
+        r.close()
+
+
+def _descargar_archivo(nombre):
+    try:
+        return _descargar_api(nombre)
+    except Exception:
+        return _descargar(BASE + nombre + "?x=" + str(random.getrandbits(30)))
+
+
 def descargar_manifest():
-    datos = _descargar(BASE + "manifest.json?x=" + str(random.getrandbits(30)))
-    return json.loads(datos.decode())
+    return json.loads(_descargar_archivo("manifest.json").decode())
 
 
 def version_local():
@@ -83,12 +106,17 @@ def _guardar_seguro(nombre, datos, sha_esperado):
 
 
 def actualizar(manifest=None):
-    if manifest is None:
-        manifest = descargar_manifest()
+    try:
+        fresco = descargar_manifest()
+        if manifest is None or fresco["version"] >= manifest["version"]:
+            manifest = fresco
+    except Exception:
+        if manifest is None:
+            raise
     cambios = []
     for nombre, info in manifest["files"].items():
         if _sha256_archivo(nombre) != info["sha256"]:
-            datos = _descargar(BASE + nombre + "?x=" + str(random.getrandbits(30)))
+            datos = _descargar_archivo(nombre)
             _guardar_seguro(nombre, datos, info["sha256"])
             cambios.append(nombre)
     _guardar_version(manifest["version"])

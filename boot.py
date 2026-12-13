@@ -10,6 +10,7 @@ import gc
 SSID = "PON_AQUI_TU_WIFI"
 CLAVE = "PON_AQUI_TU_CLAVE"
 BASE = "https://raw.githubusercontent.com/BugLnside/coco-esp32/main/"
+API = "https://api.github.com/repos/BugLnside/coco-esp32/contents/"
 
 
 def conectar_wifi():
@@ -36,6 +37,26 @@ def descargar(url):
         return r.content
     finally:
         r.close()
+
+
+def descargar_archivo(nombre):
+    # api.github.com sirve el archivo recien publicado, sin la cache de
+    # 5 minutos de raw.githubusercontent.com; si falla, se usa raw.
+    import random
+    import urequests
+    try:
+        r = urequests.get(API + nombre, headers={
+            "Accept": "application/vnd.github.raw+json",
+            "User-Agent": "coco-esp32-ota",
+        })
+        try:
+            if r.status_code != 200:
+                raise OSError("HTTP %s" % r.status_code)
+            return r.content
+        finally:
+            r.close()
+    except Exception:
+        return descargar(BASE + nombre + "?x=" + str(random.getrandbits(30)))
 
 
 def sha256_hex(datos):
@@ -78,7 +99,7 @@ def asegurar_ota(manifest):
                 return
     except OSError:
         pass
-    datos = descargar(BASE + "ota.py?x=" + str(random.getrandbits(30)))
+    datos = descargar_archivo("ota.py")
     guardar_seguro("ota.py", datos, info["sha256"])
 
 
@@ -103,9 +124,7 @@ try:
     if conectar_wifi():
         import json
         import random
-        manifest = json.loads(
-            descargar(BASE + "manifest.json?x=" + str(random.getrandbits(30))).decode()
-        )
+        manifest = json.loads(descargar_archivo("manifest.json").decode())
         asegurar_ota(manifest)
         import ota
         ota.actualizar(manifest)

@@ -1,14 +1,14 @@
 {
-  "version": 2,
+  "version": 3,
   "files": {
     "main.py": {
       "sha256": "64b0502cd3eacdade62ef12d7af9bbdad3211a5e941e320a1a0b5b3deab96e01",
       "size": 1035
     },
     "ota.py": {
-      "sha256": "c7d615d3ce77787c52c749f159f448099db45a287d0215a614d5dc0c2159b272",
-      "size": 4083
+      "sha256": "2efbfaca0575348317965bf2bd080f6bee2c509b95e4b6a288a952c1ea4e0441",
+      "size": 4866
     }
   },
-  "notes": "Proyecto nuevo: parpadea el LED integrado (GPIO 2) 5 veces al arrancar"
+  "notes": "OTA mas fiable: manifest y archivos por api.github.com sin cache; parpadea el LED 5 veces"
 }
