@@ -10,7 +10,7 @@ import hashlib
 import json
 from pathlib import Path
 
-ARCHIVOS = ["main.py", "ota.py"]
+ARCHIVOS = ["main.py", "ota.py", "boot.py"]
 
 
 def main():

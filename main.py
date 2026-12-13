@@ -59,11 +59,40 @@ def _probar_camara(nombre, kwargs):
     return cam
 
 
+def _subir_a_vga():
+    # La captura inicial se prueba en QVGA (mas facil para el sensor) y
+    # despues se intenta subir a VGA; si no va, nos quedamos en QVGA.
+    from camera import PixelFormat, FrameSize, GrabMode
+    try:
+        cam.reconfigure(
+            pixel_format=PixelFormat.JPEG,
+            frame_size=FrameSize.VGA,
+            grab_mode=GrabMode.LATEST,
+            fb_count=2,
+        )
+        img = bytes(cam.capture())
+        cam.free_buffer()
+        if not img.startswith(b"\xff\xd8"):
+            raise ValueError("no devolvio un JPEG en VGA")
+        print("Camara en VGA (640x480)")
+    except Exception as e:
+        print("No pude subir a VGA (%s), me quedo en QVGA" % e)
+        try:
+            cam.reconfigure(
+                pixel_format=PixelFormat.JPEG,
+                frame_size=FrameSize.QVGA,
+                grab_mode=GrabMode.LATEST,
+                fb_count=2,
+            )
+        except Exception:
+            pass
+
+
 def iniciar_camara():
     from camera import PixelFormat, FrameSize, GrabMode
     base = {
         "pixel_format": PixelFormat.JPEG,
-        "frame_size": FrameSize.VGA,
+        "frame_size": FrameSize.QVGA,
         "jpeg_quality": 85,
         "fb_count": 2,
         "grab_mode": GrabMode.LATEST,
@@ -93,7 +122,9 @@ def iniciar_camara():
     ultimo_error = None
     for nombre, kwargs in intentos:
         try:
-            return _probar_camara(nombre, kwargs)
+            _probar_camara(nombre, kwargs)
+            _subir_a_vga()
+            return cam
         except Exception as e:
             ultimo_error = e
             print("No funciono", nombre, ":", e)

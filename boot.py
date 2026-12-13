@@ -13,17 +13,66 @@ BASE = "https://raw.githubusercontent.com/BugLnside/coco-esp32/main/"
 API = "https://api.github.com/repos/BugLnside/coco-esp32/contents/"
 
 
+def _credenciales():
+    try:
+        import json
+        with open("wifi.json") as f:
+            datos = json.load(f)
+        return datos["ssid"], datos["clave"]
+    except Exception:
+        return SSID, CLAVE
+
+
+def _guardar_credenciales(ssid, clave):
+    # wifi.json vive solo en la placa: asi las actualizaciones OTA de
+    # boot.py nunca pierden tu Wi-Fi.
+    try:
+        import json
+        with open("wifi.json", "w") as f:
+            json.dump({"ssid": ssid, "clave": clave}, f)
+    except Exception:
+        pass
+
+
+def _esperar_wifi(wlan, intentos=40):
+    interrupciones = 0
+    for _ in range(intentos):
+        if wlan.isconnected():
+            return True
+        try:
+            time.sleep(0.5)
+        except KeyboardInterrupt:
+            interrupciones += 1
+            if interrupciones > 2:
+                raise
+            print("OTA: interrupcion ignorada, sigo conectando el Wi-Fi")
+    return wlan.isconnected()
+
+
 def conectar_wifi():
+    ssid, clave = _credenciales()
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
     if wlan.isconnected():
+        print("OTA: Wi-Fi conectado, IP", wlan.ifconfig()[0])
+        _guardar_credenciales(ssid, clave)
         return True
-    wlan.connect(SSID, CLAVE)
-    for _ in range(30):
-        if wlan.isconnected():
+    for _intento in range(2):
+        try:
+            wlan.connect(ssid, clave)
+        except OSError as e:
+            # Tras un reinicio suave la radio puede seguir "conectando":
+            # no es un fallo, solo hay que esperar a que termine.
+            print("OTA: el Wi-Fi ya estaba conectando (%s), espero" % e)
+        if _esperar_wifi(wlan):
             print("OTA: Wi-Fi conectado, IP", wlan.ifconfig()[0])
+            _guardar_credenciales(ssid, clave)
             return True
-        time.sleep(0.5)
+        try:
+            wlan.disconnect()
+        except Exception:
+            pass
+        time.sleep(1)
     print("OTA: sin Wi-Fi, uso el codigo guardado")
     return False
 
@@ -128,6 +177,8 @@ try:
         asegurar_ota(manifest)
         import ota
         ota.actualizar(manifest)
+except KeyboardInterrupt:
+    print("OTA: arranque interrumpido, sigo con el codigo guardado")
 except Exception as e:
     print("OTA: sin actualizacion (%s), sigo con el codigo guardado" % e)
 finally:

@@ -65,7 +65,66 @@ def _descargar_archivo(nombre):
         return _descargar(BASE + nombre + "?x=" + str(random.getrandbits(30)))
 
 
+def _credenciales_guardadas():
+    try:
+        with open("wifi.json") as f:
+            datos = json.load(f)
+        return datos["ssid"], datos["clave"]
+    except Exception:
+        pass
+    # Rescate: si aun no hay wifi.json, lee las credenciales del boot.py
+    # actual antes de que una actualizacion lo sustituya.
+    try:
+        ssid = None
+        clave = None
+        with open("boot.py") as f:
+            for linea in f:
+                linea = linea.strip()
+                if linea.startswith("SSID"):
+                    ssid = linea.split('"')[1]
+                elif linea.startswith("CLAVE"):
+                    clave = linea.split('"')[1]
+        if ssid and clave and "PON_AQUI" not in ssid:
+            with open("wifi.json", "w") as f:
+                json.dump({"ssid": ssid, "clave": clave}, f)
+            return ssid, clave
+    except Exception:
+        pass
+    return None, None
+
+
+def _asegurar_wifi():
+    try:
+        import network
+        wlan = network.WLAN(network.STA_IF)
+        wlan.active(True)
+        if wlan.isconnected():
+            return True
+        ssid, clave = _credenciales_guardadas()
+        if not ssid:
+            return False
+        for _intento in range(2):
+            try:
+                wlan.connect(ssid, clave)
+            except OSError:
+                pass
+            for _ in range(30):
+                if wlan.isconnected():
+                    return True
+                time.sleep(0.5)
+            try:
+                wlan.disconnect()
+            except Exception:
+                pass
+            time.sleep(1)
+        return wlan.isconnected()
+    except Exception as e:
+        print("OTA: no pude reconectar el Wi-Fi (%s)" % e)
+        return False
+
+
 def descargar_manifest():
+    _asegurar_wifi()
     return json.loads(_descargar_archivo("manifest.json").decode())
 
 

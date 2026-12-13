@@ -1,14 +1,18 @@
 {
-  "version": 5,
+  "version": 6,
   "files": {
     "main.py": {
-      "sha256": "f180ad7f234237340b46b93fe6a39177f0eab7ac73b9a715902d33bd30e7e707",
-      "size": 6219
+      "sha256": "ca31ee7ef7ab1ff0139ca795d280e2cdce05c12ad57ed0179735d73e3d267c60",
+      "size": 7227
     },
     "ota.py": {
-      "sha256": "2efbfaca0575348317965bf2bd080f6bee2c509b95e4b6a288a952c1ea4e0441",
-      "size": 4866
+      "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
+      "size": 6619
+    },
+    "boot.py": {
+      "sha256": "aeffd4148085c5cbb4d968006fb1c1523524f67192ba5fe3732c1efb576d58b6",
+      "size": 5435
     }
   },
-  "notes": "Foto mas robusta: prueba configuracion Freenove y pines a 20/10 MHz hasta capturar"
+  "notes": "Arreglos tras el primer arranque con camara: Wi-Fi tolera el estado conectando, credenciales en wifi.json y captura inicial en QVGA"
 }
