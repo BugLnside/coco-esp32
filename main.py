@@ -164,8 +164,29 @@ def _con_pines(pines, xclk, **extra):
     return kwargs
 
 
+MODO = "jpeg"
+ANCHO = 640
+ALTO = 480
+
+
+def _captura_valida(formato):
+    for _reintento in range(5):
+        try:
+            img = bytes(cam.capture())
+            cam.free_buffer()
+            if formato == "jpeg" and img.startswith(b"\xff\xd8"):
+                return img
+            if formato == "rgb565" and len(img) >= ANCHO * ALTO * 2:
+                return img
+        except Exception:
+            pass
+        time.sleep_ms(300)
+    return None
+
+
 def iniciar_camara():
-    from camera import PixelFormat, FrameSize, GrabMode
+    global cam, MODO, ANCHO, ALTO
+    from camera import Camera, PixelFormat, FrameSize, GrabMode
     try:
         registrar("Memoria libre: %d bytes" % gc.mem_free())
     except AttributeError:
@@ -182,61 +203,80 @@ def iniciar_camara():
         "powerdown_pin": -1,
         "reset_pin": -1,
     }
-    suave = {
-        "pixel_format": PixelFormat.JPEG,
-        "frame_size": FrameSize.QVGA,
-        "jpeg_quality": 90,
-        "fb_count": 1,
-        "grab_mode": GrabMode.WHEN_EMPTY,
-    }
-    doble = {
-        "pixel_format": PixelFormat.JPEG,
-        "frame_size": FrameSize.QVGA,
-        "jpeg_quality": 85,
-        "fb_count": 2,
-        "grab_mode": GrabMode.LATEST,
-    }
-    intentos = [
-        # El sensor responde en 0x3C (OV3660 u OV5640): piden 10 MHz y
-        # doble buffer; el modo suave de un buffer les sienta mal.
-        ("pines a 10 MHz, doble buffer", _con_pines(pines, 10000000, **doble)),
-        ("pines a 10 MHz, QQVGA doble buffer", _con_pines(pines, 10000000,
-            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QQVGA,
-            jpeg_quality=90, fb_count=2, grab_mode=GrabMode.LATEST)),
-        ("pines a 10 MHz, doble buffer WHEN_EMPTY", _con_pines(pines, 10000000,
-            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QVGA,
-            jpeg_quality=85, fb_count=2, grab_mode=GrabMode.WHEN_EMPTY)),
-        ("pines a 20 MHz, doble buffer", _con_pines(pines, 20000000, **doble)),
-        ("placa Freenove, doble buffer", dict(doble)),
-        ("pines a 10 MHz, modo suave", _con_pines(pines, 10000000, **suave)),
-    ]
-    ultimo_error = None
-    for nombre, kwargs in intentos:
-        try:
-            _probar_camara(nombre, kwargs)
-            _subir_a_vga()
+    # El OV3660 de esta placa no completa la captura inicial en JPEG,
+    # pero si entrega imagen en bruto RGB565. Se arranca en bruto, se
+    # intenta pasar a JPEG ya en marcha y, si no va, la foto se sirve
+    # en BMP convertido desde el bruto.
+    registrar("Probando camara: imagen en bruto RGB565 a 10 MHz")
+    ANCHO, ALTO = 320, 240
+    cam = Camera(**_con_pines(pines, 10000000,
+        pixel_format=PixelFormat.RGB565, frame_size=FrameSize.QVGA,
+        fb_count=2, grab_mode=GrabMode.LATEST))
+    if _captura_valida("rgb565") is None:
+        raise ValueError("el sensor no entrega imagen en bruto")
+    registrar("El sensor entrega imagen en bruto")
+    try:
+        registrar("Intentando pasar a JPEG en VGA")
+        cam.reconfigure(pixel_format=PixelFormat.JPEG, frame_size=FrameSize.VGA,
+                        jpeg_quality=85, fb_count=2, grab_mode=GrabMode.LATEST)
+        ANCHO, ALTO = 640, 480
+        if _captura_valida("jpeg") is not None:
+            MODO = "jpeg"
+            registrar("Camara lista en JPEG")
             _guardar_intentos(0)
             return cam
-        except Exception as e:
-            ultimo_error = e
-            registrar("No funciono %s : %s" % (nombre, e))
-            gc.collect()
-            time.sleep_ms(800)
-    # Diagnostico: si el sensor entrega imagen en bruto pero no en JPEG,
-    # el problema esta en el modo JPEG y no en el cable ni en los pines.
-    try:
-        from camera import Camera
-        registrar("Probando camara: imagen en bruto RGB565")
-        intento = Camera(**_con_pines(pines, 10000000,
-            pixel_format=PixelFormat.RGB565, frame_size=FrameSize.QVGA,
-            fb_count=1, grab_mode=GrabMode.WHEN_EMPTY))
-        img = bytes(intento.capture())
-        intento.free_buffer()
-        registrar("El sensor entrega imagen en bruto: %d bytes" % len(img))
-        intento.deinit()
+        raise ValueError("JPEG no captura")
     except Exception as e:
-        registrar("Tampoco entrega imagen en bruto: %s" % e)
-    raise ultimo_error
+        registrar("JPEG no va (%s); la foto se servira en BMP" % e)
+    cam.reconfigure(pixel_format=PixelFormat.RGB565, frame_size=FrameSize.VGA,
+                    fb_count=2, grab_mode=GrabMode.LATEST)
+    ANCHO, ALTO = 640, 480
+    if _captura_valida("rgb565") is None:
+        cam.reconfigure(pixel_format=PixelFormat.RGB565, frame_size=FrameSize.QVGA,
+                        fb_count=2, grab_mode=GrabMode.LATEST)
+        ANCHO, ALTO = 320, 240
+        if _captura_valida("rgb565") is None:
+            raise ValueError("el sensor dejo de entregar imagen")
+    MODO = "rgb565"
+    registrar("Camara lista en bruto %dx%d; foto en BMP" % (ANCHO, ALTO))
+    _guardar_intentos(0)
+    return cam
+
+
+def _rgb565_a_bmp(datos):
+    # BMP de 24 bits. El OV3660 entrega la imagen girada verticalmente,
+    # y el BMP con altura positiva guarda las filas desde abajo, asi que
+    # guardar las filas en orden deja la foto derecha.
+    fila = ANCHO * 3
+    relleno = (4 - fila % 4) % 4
+    tam_datos = (fila + relleno) * ALTO
+    cabecera = bytearray(54)
+    cabecera[0:2] = b"BM"
+    cabecera[2:6] = (54 + tam_datos).to_bytes(4, "little")
+    cabecera[10:14] = (54).to_bytes(4, "little")
+    cabecera[14:18] = (40).to_bytes(4, "little")
+    cabecera[18:22] = ANCHO.to_bytes(4, "little")
+    cabecera[22:26] = ALTO.to_bytes(4, "little")
+    cabecera[26:28] = (1).to_bytes(2, "little")
+    cabecera[28:30] = (24).to_bytes(2, "little")
+    cabecera[34:38] = tam_datos.to_bytes(4, "little")
+    salida = bytearray(54 + tam_datos)
+    salida[0:54] = cabecera
+    pos = 54
+    for y in range(ALTO):
+        base = y * ANCHO * 2
+        for x in range(ANCHO):
+            i = base + x * 2
+            px = (datos[i] << 8) | datos[i + 1]
+            r = (px >> 11) & 0x1F
+            g = (px >> 5) & 0x3F
+            b = px & 0x1F
+            salida[pos] = (b << 3) | (b >> 2)
+            salida[pos + 1] = (g << 2) | (g >> 4)
+            salida[pos + 2] = (r << 3) | (r >> 2)
+            pos += 3
+        pos += relleno
+    return bytes(salida)
 
 
 def capturar():
@@ -247,14 +287,22 @@ def capturar():
         time.sleep_ms(100)
     img = bytes(cam.capture())
     cam.free_buffer()
-    if not img.startswith(b"\xff\xd8"):
-        raise ValueError("la camara no devolvio un JPEG")
-    return img
+    if MODO == "jpeg":
+        if not img.startswith(b"\xff\xd8"):
+            raise ValueError("la camara no devolvio un JPEG")
+        return img
+    if len(img) < ANCHO * ALTO * 2:
+        raise ValueError("la camara no devolvio la imagen completa")
+    return _rgb565_a_bmp(img)
+
+
+def nombre_foto():
+    return "foto.jpg" if MODO == "jpeg" else "foto.bmp"
 
 
 def capturar_y_guardar():
     img = capturar()
-    with open("foto.jpg", "wb") as f:
+    with open(nombre_foto(), "wb") as f:
         f.write(img)
     parpadear(1)
     print("Foto capturada:", len(img), "bytes")
@@ -283,13 +331,13 @@ def atender(conn):
     peticion = conn.recv(1024).decode()
     linea = peticion.split("\r\n")[0]
     ruta = linea.split(" ")[1] if len(linea.split(" ")) > 1 else "/"
-    if ruta == "/foto.jpg":
+    if ruta in ("/foto.jpg", "/foto.bmp"):
         try:
-            with open("foto.jpg", "rb") as f:
+            with open(nombre_foto(), "rb") as f:
                 img = f.read()
         except OSError:
             img = capturar_y_guardar()
-        _enviar(conn, "image/jpeg", img)
+        _enviar(conn, "image/jpeg" if MODO == "jpeg" else "image/bmp", img)
     elif ruta == "/nueva":
         capturar_y_guardar()
         conn.send(b"HTTP/1.1 302 Found\r\nLocation: /\r\nConnection: close\r\n\r\n")
@@ -304,9 +352,10 @@ def atender(conn):
         else:
             cuerpo = (
                 "<h1>Foto de la placa</h1>"
-                "<img src='/foto.jpg' style='max-width:100%'>"
+                "<img src='/%s' style='max-width:100%%'>"
                 "<p><a href='/nueva'>Capturar otra foto</a></p>"
                 "<p>Guarda la foto y mandamela en el chat para que te diga lo que veo.</p>"
+                % nombre_foto()
             )
         html = (
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"

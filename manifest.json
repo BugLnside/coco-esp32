@@ -1,9 +1,9 @@
 {
-  "version": 8,
+  "version": 9,
   "files": {
     "main.py": {
-      "sha256": "517a7d88e591a16ff65c3d4481bd892d7763464cec510754ea4b753ef0b8d97e",
-      "size": 11980
+      "sha256": "aa11e904f6f95a8765259ca1d9bf9004389f0fb63ad8750d4625208c02a27f0f",
+      "size": 13646
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "Sensor en 0x3C: lee su ID (OV3660/OV5640) y prueba primero 10 MHz con doble buffer"
+  "notes": "OV3660 confirmado: captura en bruto RGB565 y foto en BMP, con intento de JPEG en marcha"
 }
