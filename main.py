@@ -15,6 +15,15 @@ DISTANCIA_FRENO_CM = 10.0
 trig = Pin(PIN_TRIG, Pin.OUT)
 echo = Pin(PIN_ECHO, Pin.IN)
 
+# Vigilancia OTA en segundo plano: revisa GitHub cada 120 s sin parar el
+# freno. Si hay version nueva, el bucle emite stop y aplica la actualizacion.
+try:
+    import ota
+    ota.iniciar_vigilancia(120)
+except Exception as e:
+    ota = None
+    print("OTA no disponible:", e)
+
 def medir_cm():
     trig.value(0)
     time.sleep_us(2)
@@ -27,6 +36,15 @@ def medir_cm():
     return duracion * 0.0343 / 2
 
 while True:
+    if ota is not None and ota.hay_actualizacion():
+        # Antes de actualizar, el robot queda parado.
+        print(json.dumps({
+            "distancia_cm": -1,
+            "lectura_valida": False,
+            "command": "stop",
+            "speed": 0,
+        }))
+        ota.aplicar_y_reiniciar()
     d = medir_cm()
     # Seguridad: sin lectura valida (d < 0, sin eco) tambien se para.
     # Nunca avanzar a ciegas.
