@@ -16,24 +16,24 @@ instalación inicial, una sola vez.
 3. Reinicia la placa (botón RST o desenchufa y enchufa).
 4. En la consola deberías ver, en orden:
    - `OTA: Wi-Fi conectado, IP ...`
-   - `OTA: version 1 - cambios: ['main.py']`
+   - `OTA: version 2 - cambios: ['main.py']`
    - `OTA: revisare actualizaciones cada 120 segundos`
-   - y después la telemetría JSON del freno cada 200 ms.
-5. Dime qué líneas salieron (o mándame una foto de la consola) y seguimos
-   desde ahí. Si sale `OTA: sin Wi-Fi`, revisamos el SSID y la clave en la
-   placa; el código guardado sigue funcionando igual.
+   - `Parpadeo 1 de 5` … `Parpadeo 5 de 5`, mientras el LED integrado
+     parpadea cinco veces.
+5. Dime qué líneas salieron y si contaste los cinco parpadeos (o mándame
+   una foto de la consola) y seguimos desde ahí. Si sale `OTA: sin Wi-Fi`,
+   revisamos el SSID y la clave en la placa; el código guardado sigue
+   funcionando igual.
 
-Seguridad de siempre: antes de conectar el HC-SR04, confirma el divisor en
-Echo (1 kΩ en serie y 2 kΩ a GND, o HC-SR04P a 3,3 V) y que esta es la
-placa MicroPython marcada con cinta, no la del modelo FOMO.
+Usa la placa MicroPython marcada con cinta, no la del modelo FOMO.
 
 ## Cómo llega el código nuevo después
 
 - Muse escribe el código, genera el `manifest.json` con la versión y las
   huellas SHA-256, y lo sube a GitHub.
-- Si la placa está encendida, lo detecta en menos de 2 minutos, emite
-  `stop` con velocidad 0, descarga, verifica y reinicia sola con el código
-  nuevo. Si está apagada, se actualiza en el siguiente arranque.
+- Si la placa está encendida, lo detecta en menos de 2 minutos, descarga,
+  verifica y reinicia sola con el código nuevo. Si está apagada, se
+  actualiza en el siguiente arranque.
 - Cada archivo se verifica (huella y compilación) antes de sustituir el
   anterior, y el anterior queda como copia `.bak`. Si una descarga llega
   dañada, la placa sigue con el código que ya funcionaba.

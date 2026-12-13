@@ -11,9 +11,12 @@ automatica por OTA (Wi-Fi) desde este repositorio.
 - `ota.py` es el cliente OTA: verifica cada archivo con SHA-256, lo compila
   antes de sustituir el anterior y guarda el anterior como copia `.bak`.
   Si algo falla, la placa sigue con el codigo que ya funcionaba.
-- `main.py` es el programa de la placa (ahora: freno HC-SR04 del robot).
-  Revisa si hay version nueva cada 120 segundos en segundo plano; si la hay,
-  emite `stop` y aplica la actualizacion reiniciando la placa.
+- `main.py` es el programa activo de la placa (ahora, version 2: parpadea
+  el LED integrado, GPIO 2, 5 veces al arrancar). Revisa si hay version
+  nueva cada 120 segundos en segundo plano y aplica la actualizacion
+  reiniciando la placa.
+- `proyectos/` guarda los programas anteriores sin tocarlos (el freno
+  HC-SR04 del robot esta en `proyectos/freno-hcsr04.py`).
 - `manifest.json` anuncia la version actual y las huellas SHA-256.
   Se genera con `publicar.py` cada vez que Muse publica codigo nuevo.
 
