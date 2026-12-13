@@ -13,10 +13,12 @@ automatica por OTA (Wi-Fi) desde este repositorio.
   Si algo falla, la placa sigue con el codigo que ya funcionaba. Descarga
   por api.github.com (sin la cache de 5 minutos de raw.githubusercontent)
   y solo usa raw como reserva.
-- `main.py` es el programa activo de la placa (ahora, version 4: captura
+- `main.py` es el programa activo de la placa (ahora, version 5: captura
   una foto con la camara al arrancar y la sirve en http://<IP>/, con
-  /nueva para capturar otra). Revisa si hay version nueva cada 120
-  segundos en segundo plano y aplica la actualizacion reiniciando la placa.
+  /nueva para capturar otra; prueba la configuracion Freenove del
+  firmware y los pines FNK0085 a 20 y 10 MHz hasta capturar). Revisa si
+  hay version nueva cada 120 segundos en segundo plano y aplica la
+  actualizacion reiniciando la placa.
 - La foto necesita el firmware MicroPython con modulo camera de
   cnadler86/micropython-camera-API (variante FREENOVE_ESP32S3_CAM); con el
   MicroPython oficial el programa avisa por consola y espera OTA.

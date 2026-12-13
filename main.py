@@ -38,27 +38,68 @@ def iniciar_ota():
         print("OTA no disponible:", e)
 
 
-def iniciar_camara():
+def _probar_camara(nombre, kwargs):
     global cam
-    from camera import Camera, PixelFormat, FrameSize, GrabMode
-    cam = Camera(
-        data_pins=[11, 9, 8, 10, 12, 18, 17, 16],
-        vsync_pin=6,
-        href_pin=7,
-        sda_pin=4,
-        scl_pin=5,
-        pclk_pin=13,
-        xclk_pin=15,
-        xclk_freq=20000000,
-        powerdown_pin=-1,
-        reset_pin=-1,
-        pixel_format=PixelFormat.JPEG,
-        frame_size=FrameSize.VGA,
-        jpeg_quality=85,
-        fb_count=2,
-        grab_mode=GrabMode.LATEST,
-    )
+    from camera import Camera
+    print("Probando camara:", nombre)
+    intento = Camera(**kwargs)
+    try:
+        img = bytes(intento.capture())
+        intento.free_buffer()
+        if not img.startswith(b"\xff\xd8"):
+            raise ValueError("no devolvio un JPEG")
+    except Exception:
+        try:
+            intento.deinit()
+        except Exception:
+            pass
+        raise
+    cam = intento
+    print("Camara lista con:", nombre)
     return cam
+
+
+def iniciar_camara():
+    from camera import PixelFormat, FrameSize, GrabMode
+    base = {
+        "pixel_format": PixelFormat.JPEG,
+        "frame_size": FrameSize.VGA,
+        "jpeg_quality": 85,
+        "fb_count": 2,
+        "grab_mode": GrabMode.LATEST,
+    }
+    pines = {
+        "data_pins": [11, 9, 8, 10, 12, 18, 17, 16],
+        "vsync_pin": 6,
+        "href_pin": 7,
+        "sda_pin": 4,
+        "scl_pin": 5,
+        "pclk_pin": 13,
+        "xclk_pin": 15,
+        "powerdown_pin": -1,
+        "reset_pin": -1,
+    }
+    con_20 = dict(pines)
+    con_20["xclk_freq"] = 20000000
+    con_20.update(base)
+    con_10 = dict(pines)
+    con_10["xclk_freq"] = 10000000
+    con_10.update(base)
+    intentos = [
+        ("configuracion de la placa Freenove", dict(base)),
+        ("pines FNK0085 a 20 MHz", con_20),
+        ("pines FNK0085 a 10 MHz", con_10),
+    ]
+    ultimo_error = None
+    for nombre, kwargs in intentos:
+        try:
+            return _probar_camara(nombre, kwargs)
+        except Exception as e:
+            ultimo_error = e
+            print("No funciono", nombre, ":", e)
+            gc.collect()
+            time.sleep_ms(300)
+    raise ultimo_error
 
 
 def capturar():

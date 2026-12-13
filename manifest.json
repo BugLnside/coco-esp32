@@ -1,14 +1,14 @@
 {
-  "version": 4,
+  "version": 5,
   "files": {
     "main.py": {
-      "sha256": "0a0131c9bbce2ca9c469ea678cfe8db09584c7a0e6812adfb0593239c6c15533",
-      "size": 5059
+      "sha256": "f180ad7f234237340b46b93fe6a39177f0eab7ac73b9a715902d33bd30e7e707",
+      "size": 6219
     },
     "ota.py": {
       "sha256": "2efbfaca0575348317965bf2bd080f6bee2c509b95e4b6a288a952c1ea4e0441",
       "size": 4866
     }
   },
-  "notes": "Foto con la camara: captura al arrancar y la sirve en http://IP/ (necesita firmware con camara)"
+  "notes": "Foto mas robusta: prueba configuracion Freenove y pines a 20/10 MHz hasta capturar"
 }
