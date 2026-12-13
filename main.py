@@ -56,6 +56,18 @@ def escanear_sensor():
         i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=100000)
         encontrados = i2c.scan()
         registrar("Sensores SCCB: %s" % [hex(x) for x in encontrados])
+        if 0x3C in encontrados:
+            # OV3660 y OV5640 comparten direccion 0x3C; su ID esta en los
+            # registros 0x300A/0x300B: OV5640 = 0x56 0x40, OV3660 = 0x36 0x60.
+            try:
+                i2c.writeto(0x3C, bytes([0x30, 0x0A]))
+                id1 = i2c.readfrom(0x3C, 1)[0]
+                i2c.writeto(0x3C, bytes([0x30, 0x0B]))
+                id2 = i2c.readfrom(0x3C, 1)[0]
+                nombre = {(0x56, 0x40): "OV5640", (0x36, 0x60): "OV3660"}.get((id1, id2), "desconocido")
+                registrar("ID del sensor: %s %s (%s)" % (hex(id1), hex(id2), nombre))
+            except Exception as e:
+                registrar("No pude leer el ID del sensor: %s" % e)
         try:
             i2c.deinit()
         except Exception:
@@ -93,8 +105,16 @@ def _probar_camara(nombre, kwargs):
     registrar("Probando camara: %s" % nombre)
     intento = Camera(**kwargs)
     try:
-        img = bytes(intento.capture())
-        intento.free_buffer()
+        img = b""
+        for _reintento in range(5):
+            try:
+                img = bytes(intento.capture())
+                intento.free_buffer()
+                if img.startswith(b"\xff\xd8"):
+                    break
+            except Exception:
+                pass
+            time.sleep_ms(300)
         if not img.startswith(b"\xff\xd8"):
             raise ValueError("no devolvio un JPEG")
     except Exception:
@@ -169,17 +189,26 @@ def iniciar_camara():
         "fb_count": 1,
         "grab_mode": GrabMode.WHEN_EMPTY,
     }
+    doble = {
+        "pixel_format": PixelFormat.JPEG,
+        "frame_size": FrameSize.QVGA,
+        "jpeg_quality": 85,
+        "fb_count": 2,
+        "grab_mode": GrabMode.LATEST,
+    }
     intentos = [
-        ("placa Freenove, modo suave", dict(suave)),
-        # Los sensores OV3660/OV5640 piden 10 MHz y doble buffer.
-        ("pines a 10 MHz, doble buffer", _con_pines(pines, 10000000,
-            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QVGA,
-            jpeg_quality=85, fb_count=2, grab_mode=GrabMode.LATEST)),
-        ("pines a 10 MHz, modo suave", _con_pines(pines, 10000000, **suave)),
+        # El sensor responde en 0x3C (OV3660 u OV5640): piden 10 MHz y
+        # doble buffer; el modo suave de un buffer les sienta mal.
+        ("pines a 10 MHz, doble buffer", _con_pines(pines, 10000000, **doble)),
         ("pines a 10 MHz, QQVGA doble buffer", _con_pines(pines, 10000000,
             pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QQVGA,
             jpeg_quality=90, fb_count=2, grab_mode=GrabMode.LATEST)),
-        ("pines a 20 MHz, modo suave", _con_pines(pines, 20000000, **suave)),
+        ("pines a 10 MHz, doble buffer WHEN_EMPTY", _con_pines(pines, 10000000,
+            pixel_format=PixelFormat.JPEG, frame_size=FrameSize.QVGA,
+            jpeg_quality=85, fb_count=2, grab_mode=GrabMode.WHEN_EMPTY)),
+        ("pines a 20 MHz, doble buffer", _con_pines(pines, 20000000, **doble)),
+        ("placa Freenove, doble buffer", dict(doble)),
+        ("pines a 10 MHz, modo suave", _con_pines(pines, 10000000, **suave)),
     ]
     ultimo_error = None
     for nombre, kwargs in intentos:

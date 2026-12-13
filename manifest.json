@@ -1,9 +1,9 @@
 {
-  "version": 7,
+  "version": 8,
   "files": {
     "main.py": {
-      "sha256": "ccb0f6cfa0abf2fef79ef8c2c4563b6ab35146a5069fa7a502b63a8d292c1cbf",
-      "size": 10678
+      "sha256": "517a7d88e591a16ff65c3d4481bd892d7763464cec510754ea4b753ef0b8d97e",
+      "size": 11980
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "Diagnostico de camara: escaneo SCCB, modos suaves y doble buffer a 10 MHz, reintento tras reinicio y pagina de diagnostico"
+  "notes": "Sensor en 0x3C: lee su ID (OV3660/OV5640) y prueba primero 10 MHz con doble buffer"
 }
