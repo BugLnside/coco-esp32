@@ -1,9 +1,9 @@
 {
-  "version": 14,
+  "version": 15,
   "files": {
     "main.py": {
-      "sha256": "5545730da5efb19ae00a8a599388a311daeaf2f36ca012dabcb2d7c56a208196",
-      "size": 33046
+      "sha256": "138d3f794b74e6e51286e4e9a2f85afcc5e1da1fddc25709df74c90ea308da2b",
+      "size": 36501
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "Nueva tool MCP enciende_led: LED RGB WS2812 GPIO48 por nombre, #RRGGBB o rgb, con brillo y estado persistente"
+  "notes": "enciende_led con secuencia arcoiris: color arcoiris en hilo de fondo, un color fijo o apagado la detiene"
 }

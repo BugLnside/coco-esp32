@@ -27,6 +27,9 @@ led.value(0)
 PIN_LED_RGB = 48
 _led_rgb_np = None
 LED_ESTADO = {"color": "apagado", "rgb": [0, 0, 0], "brillo": 120}
+_arcoiris_activo = False
+_arcoiris_gen = 0
+_arcoiris_hue = 0
 
 cam = None
 ota = None
@@ -166,12 +169,95 @@ def _guardar_led_estado():
         pass
 
 
+def _hsv_a_rgb(h, s=255, v=255):
+    # h 0-359, s/v 0-255 -> (r, g, b) 0-255, solo enteros.
+    h = h % 360
+    c = v * s // 255
+    x = c * (60 - abs(h % 120 - 60)) // 60
+    m = v - c
+    if h < 60:
+        r, g, b = c, x, 0
+    elif h < 120:
+        r, g, b = x, c, 0
+    elif h < 180:
+        r, g, b = 0, c, x
+    elif h < 240:
+        r, g, b = 0, x, c
+    elif h < 300:
+        r, g, b = x, 0, c
+    else:
+        r, g, b = c, 0, x
+    return (r + m, g + m, b + m)
+
+
+def _detener_arcoiris():
+    global _arcoiris_activo, _arcoiris_gen
+    estaba_activo = _arcoiris_activo
+    _arcoiris_activo = False
+    _arcoiris_gen += 1
+    if estaba_activo:
+        # Da tiempo a que el hilo salga antes de escribir un color fijo.
+        time.sleep_ms(60)
+
+
+def _hilo_arcoiris(generacion):
+    global _arcoiris_hue
+    while _arcoiris_activo and generacion == _arcoiris_gen:
+        _arcoiris_hue = (_arcoiris_hue + 3) % 360
+        r, g, b = _hsv_a_rgb(_arcoiris_hue)
+        brillo = LED_ESTADO.get("brillo", 120)
+        if not _arcoiris_activo or generacion != _arcoiris_gen:
+            break
+        try:
+            _aplicar_led_rgb(r * brillo // 255, g * brillo // 255, b * brillo // 255)
+        except Exception as e:
+            registrar("Arcoiris detenido por error: %s" % e)
+            break
+        LED_ESTADO["rgb"] = [r, g, b]
+        time.sleep_ms(40)
+
+
+def _iniciar_arcoiris(brillo):
+    global _arcoiris_activo, _arcoiris_gen
+    _detener_arcoiris()
+    LED_ESTADO.update({"color": "arcoiris", "brillo": brillo})
+    _guardar_led_estado()
+    _arcoiris_activo = True
+    _arcoiris_gen += 1
+    generacion = _arcoiris_gen
+    try:
+        import _thread
+        _thread.start_new_thread(_hilo_arcoiris, (generacion,))
+    except Exception:
+        # Sin hilos: secuencia bloqueante de unos 12 segundos.
+        for _ in range(300):
+            if not _arcoiris_activo or generacion != _arcoiris_gen:
+                break
+            _hilo_arcoiris_paso()
+        _detener_arcoiris()
+    registrar("LED RGB: secuencia arcoiris en marcha (brillo %d)" % brillo)
+
+
+def _hilo_arcoiris_paso():
+    global _arcoiris_hue
+    _arcoiris_hue = (_arcoiris_hue + 3) % 360
+    r, g, b = _hsv_a_rgb(_arcoiris_hue)
+    brillo = LED_ESTADO.get("brillo", 120)
+    _aplicar_led_rgb(r * brillo // 255, g * brillo // 255, b * brillo // 255)
+    LED_ESTADO["rgb"] = [r, g, b]
+    time.sleep_ms(40)
+
+
 def _restaurar_led():
     try:
         with open("led.json") as f:
             datos = json.load(f)
-        rgb = datos.get("rgb") or [0, 0, 0]
         brillo = int(datos.get("brillo", 120))
+        if datos.get("color") == "arcoiris":
+            _iniciar_arcoiris(brillo)
+            registrar("LED RGB restaurado: arcoiris")
+            return
+        rgb = datos.get("rgb") or [0, 0, 0]
         r, g, b = (max(0, min(255, int(v))) * brillo // 255 for v in rgb)
         _aplicar_led_rgb(r, g, b)
         LED_ESTADO.update({"color": datos.get("color", "apagado"),
@@ -394,15 +480,16 @@ TOOLS_MCP = [
     {
         "name": "enciende_led",
         "description": "Enciende el LED RGB integrado (WS2812 en GPIO 48) en el color indicado, "
-                       "o lo apaga con color 'apagado'. Acepta nombre de color en espanol o ingles, "
-                       "un hexadecimal #RRGGBB, o rgb [r, g, b].",
+                       "inicia la secuencia arcoiris con color 'arcoiris', o lo apaga con color 'apagado'. "
+                       "Acepta nombre de color en espanol o ingles, un hexadecimal #RRGGBB, o rgb [r, g, b]. "
+                       "Un color fijo o 'apagado' detiene la secuencia arcoiris.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "color": {
                     "type": "string",
                     "description": "rojo, verde, azul, amarillo, cian, magenta, blanco, naranja, "
-                                   "morado, rosa o apagado; tambien #RRGGBB.",
+                                   "morado, rosa, arcoiris (secuencia de colores) o apagado; tambien #RRGGBB.",
                 },
                 "rgb": {
                     "type": "array",
@@ -484,14 +571,25 @@ def _tool_haz_foto(argumentos, via):
 
 def _tool_enciende_led(argumentos):
     try:
-        nombre, (r, g, b) = _parsear_color(argumentos)
-    except Exception as e:
-        return {"content": [{"type": "text", "text": str(e)}], "isError": True}
-    try:
         brillo = int((argumentos or {}).get("brillo", 120))
     except Exception:
         brillo = 120
     brillo = max(0, min(255, brillo))
+    color_crudo = (argumentos or {}).get("color")
+    if color_crudo is not None and _normalizar_texto(color_crudo) in ("arcoiris", "rainbow"):
+        try:
+            _iniciar_arcoiris(brillo)
+        except Exception as e:
+            return {"content": [{"type": "text", "text": "No pude iniciar la secuencia arcoiris: %s" % e}], "isError": True}
+        return {"content": [{"type": "text",
+                             "text": "Secuencia arcoiris en marcha (brillo %d). Dime un color fijo o 'apagado' para pararla." % brillo},
+                            {"type": "text", "text": json.dumps(dict(LED_ESTADO))}],
+                "isError": False}
+    try:
+        nombre, (r, g, b) = _parsear_color(argumentos)
+    except Exception as e:
+        return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+    _detener_arcoiris()
     aplicado = (r * brillo // 255, g * brillo // 255, b * brillo // 255)
     try:
         _aplicar_led_rgb(*aplicado)
