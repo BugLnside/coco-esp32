@@ -1,9 +1,9 @@
 {
-  "version": 11,
+  "version": 12,
   "files": {
     "main.py": {
-      "sha256": "c6f89fc06434f80a21636380af2713aaa3637312c30170db42b25b71d5c99bbe",
-      "size": 25082
+      "sha256": "780374dd115ef6e009d0a685aa49120014f98719fa9e187ecd70eafc2c00a002",
+      "size": 25141
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "MCP buzon: la consola avisa si GitHub devuelve 404 al leer la solicitud"
+  "notes": "MCP haz_foto: mas frames de asentamiento de exposicion tras cambiar de resolucion"
 }

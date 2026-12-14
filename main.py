@@ -252,11 +252,12 @@ def capturar(resolucion="vga"):
         raise ValueError("la camara no esta iniciada")
     ancho, alto = (320, 240) if resolucion == "qvga" else (640, 480)
     _ajustar_resolucion(ancho, alto)
-    # Los primeros frames salen con la exposicion sin ajustar: se descartan.
-    for _ in range(3):
+    # Los primeros frames salen con la exposicion sin ajustar (sobre todo
+    # tras cambiar de resolucion): se descartan unos cuantos.
+    for _ in range(10):
         bytes(cam.capture())
         cam.free_buffer()
-        time.sleep_ms(100)
+        time.sleep_ms(80)
     img = bytes(cam.capture())
     cam.free_buffer()
     if MODO == "jpeg":
