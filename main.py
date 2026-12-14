@@ -1,4 +1,4 @@
-# Proyecto: servidor MCP en la placa con la tool "haz_foto".
+# Proyecto: servidor MCP en la placa con las tools "haz_foto" y "enciende_led".
 # Placa: Freenove ESP32-S3 CAM (FNK0085B), sensor OV3660.
 # Necesita el firmware MicroPython con modulo camera (cnadler86
 # micropython-camera-API, variante FREENOVE_ESP32S3_CAM).
@@ -21,6 +21,12 @@ import hashlib
 PIN_LED = 2
 led = Pin(PIN_LED, Pin.OUT)
 led.value(0)
+
+# LED RGB WS2812 integrado (1 pixel, GRB) en GPIO 48; el LED simple de
+# GPIO 2 sigue usandose para los parpadeos de aviso.
+PIN_LED_RGB = 48
+_led_rgb_np = None
+LED_ESTADO = {"color": "apagado", "rgb": [0, 0, 0], "brillo": 120}
 
 cam = None
 ota = None
@@ -96,6 +102,83 @@ def parpadear(veces, ms=150):
         time.sleep_ms(ms)
         led.value(0)
         time.sleep_ms(ms)
+
+
+COLORES_LED = {
+    "rojo": (255, 0, 0), "red": (255, 0, 0),
+    "verde": (0, 255, 0), "green": (0, 255, 0),
+    "azul": (0, 0, 255), "blue": (0, 0, 255),
+    "amarillo": (255, 255, 0), "yellow": (255, 255, 0),
+    "cian": (0, 255, 255), "cyan": (0, 255, 255), "celeste": (0, 255, 255),
+    "magenta": (255, 0, 255), "fucsia": (255, 0, 255),
+    "blanco": (255, 255, 255), "white": (255, 255, 255),
+    "naranja": (255, 128, 0), "orange": (255, 128, 0),
+    "morado": (128, 0, 255), "violeta": (128, 0, 255), "purple": (128, 0, 255),
+    "rosa": (255, 64, 128), "pink": (255, 64, 128),
+    "apagado": (0, 0, 0), "off": (0, 0, 0), "negro": (0, 0, 0), "black": (0, 0, 0),
+}
+
+
+def _normalizar_texto(texto):
+    texto = str(texto).strip().lower()
+    for con, sin in (("á", "a"), ("é", "e"), ("í", "i"), ("ó", "o"), ("ú", "u"), ("ñ", "n")):
+        texto = texto.replace(con, sin)
+    return texto
+
+
+def _parsear_color(argumentos):
+    argumentos = argumentos or {}
+    rgb = argumentos.get("rgb")
+    if rgb is not None:
+        if not isinstance(rgb, (list, tuple)) or len(rgb) != 3:
+            raise ValueError("rgb debe ser una lista de 3 numeros [r, g, b]")
+        valores = tuple(max(0, min(255, int(v))) for v in rgb)
+        return "personalizado", valores
+    color = argumentos.get("color")
+    if color is None:
+        raise ValueError("falta el color: dime un nombre (rojo, verde, azul, amarillo, cian, magenta, blanco, naranja, morado, rosa, apagado), un #RRGGBB o rgb [r, g, b]")
+    texto = _normalizar_texto(color)
+    if texto in COLORES_LED:
+        return texto, COLORES_LED[texto]
+    hexcolor = texto[1:] if texto.startswith("#") else texto
+    if len(hexcolor) == 6:
+        try:
+            return "#" + hexcolor, (int(hexcolor[0:2], 16), int(hexcolor[2:4], 16), int(hexcolor[4:6], 16))
+        except ValueError:
+            pass
+    raise ValueError("color no reconocido: %s. Colores: rojo, verde, azul, amarillo, cian, magenta, blanco, naranja, morado, rosa, apagado; o #RRGGBB; o rgb [r, g, b]" % color)
+
+
+def _aplicar_led_rgb(r, g, b):
+    global _led_rgb_np
+    if _led_rgb_np is None:
+        from neopixel import NeoPixel
+        _led_rgb_np = NeoPixel(Pin(PIN_LED_RGB), 1)
+    _led_rgb_np[0] = (r, g, b)
+    _led_rgb_np.write()
+
+
+def _guardar_led_estado():
+    try:
+        with open("led.json", "w") as f:
+            json.dump(LED_ESTADO, f)
+    except Exception:
+        pass
+
+
+def _restaurar_led():
+    try:
+        with open("led.json") as f:
+            datos = json.load(f)
+        rgb = datos.get("rgb") or [0, 0, 0]
+        brillo = int(datos.get("brillo", 120))
+        r, g, b = (max(0, min(255, int(v))) * brillo // 255 for v in rgb)
+        _aplicar_led_rgb(r, g, b)
+        LED_ESTADO.update({"color": datos.get("color", "apagado"),
+                           "rgb": [int(v) for v in rgb], "brillo": brillo})
+        registrar("LED RGB restaurado: %s" % LED_ESTADO["color"])
+    except Exception:
+        pass
 
 
 def iniciar_ota():
@@ -309,8 +392,35 @@ TOOLS_MCP = [
         },
     },
     {
+        "name": "enciende_led",
+        "description": "Enciende el LED RGB integrado (WS2812 en GPIO 48) en el color indicado, "
+                       "o lo apaga con color 'apagado'. Acepta nombre de color en espanol o ingles, "
+                       "un hexadecimal #RRGGBB, o rgb [r, g, b].",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "color": {
+                    "type": "string",
+                    "description": "rojo, verde, azul, amarillo, cian, magenta, blanco, naranja, "
+                                   "morado, rosa o apagado; tambien #RRGGBB.",
+                },
+                "rgb": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 0, "maximum": 255},
+                    "description": "Alternativa a color: [r, g, b] con valores 0-255.",
+                },
+                "brillo": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 255,
+                    "description": "Brillo 0-255. Por defecto 120.",
+                },
+            },
+        },
+    },
+    {
         "name": "estado",
-        "description": "Devuelve el estado de la placa: version OTA, IP, sensor de camara, modo y memoria libre.",
+        "description": "Devuelve el estado de la placa: version OTA, IP, sensor de camara, modo, LED RGB y memoria libre.",
         "inputSchema": {"type": "object", "properties": {}},
     },
 ]
@@ -333,6 +443,7 @@ def _tool_estado():
         "camara": "lista" if cam is not None else "sin iniciar",
         "modo": MODO,
         "resolucion_actual": "%dx%d" % (ANCHO, ALTO),
+        "led_rgb": dict(LED_ESTADO),
         "diagnostico": DIAG[-6:],
     }
     try:
@@ -371,6 +482,38 @@ def _tool_haz_foto(argumentos, via):
     return {"content": contenido, "isError": False, "_foto_bytes": img, "_meta": meta}
 
 
+def _tool_enciende_led(argumentos):
+    try:
+        nombre, (r, g, b) = _parsear_color(argumentos)
+    except Exception as e:
+        return {"content": [{"type": "text", "text": str(e)}], "isError": True}
+    try:
+        brillo = int((argumentos or {}).get("brillo", 120))
+    except Exception:
+        brillo = 120
+    brillo = max(0, min(255, brillo))
+    aplicado = (r * brillo // 255, g * brillo // 255, b * brillo // 255)
+    try:
+        _aplicar_led_rgb(*aplicado)
+    except Exception as e:
+        # Sin RGB disponible: el LED simple de GPIO 2 hace de aviso.
+        led.value(0 if aplicado == (0, 0, 0) else 1)
+        return {"content": [{"type": "text",
+                             "text": "No pude encender el LED RGB de GPIO 48: %s. Deje el LED simple de GPIO 2 %s."
+                                     % (e, "apagado" if aplicado == (0, 0, 0) else "encendido")}],
+                "isError": True}
+    LED_ESTADO.update({"color": nombre, "rgb": [r, g, b], "brillo": brillo})
+    _guardar_led_estado()
+    registrar("LED RGB: %s rgb%s brillo %d" % (nombre, aplicado, brillo))
+    if aplicado == (0, 0, 0):
+        texto = "LED RGB apagado."
+    else:
+        texto = "LED RGB encendido en %s (rgb %d, %d, %d; brillo %d)." % (nombre, aplicado[0], aplicado[1], aplicado[2], brillo)
+    return {"content": [{"type": "text", "text": texto},
+                        {"type": "text", "text": json.dumps(dict(LED_ESTADO))}],
+            "isError": False}
+
+
 def mcp_atender(peticion, via="buzon"):
     # JSON-RPC 2.0 minimo de MCP. Devuelve dict de respuesta o None
     # para notificaciones (sin id).
@@ -396,6 +539,8 @@ def mcp_atender(peticion, via="buzon"):
         nombre = params.get("name", "")
         if nombre == "haz_foto":
             resultado = _tool_haz_foto(params.get("arguments"), via)
+        elif nombre == "enciende_led":
+            resultado = _tool_enciende_led(params.get("arguments"))
         elif nombre == "estado":
             resultado = _tool_estado()
         else:
@@ -694,7 +839,7 @@ def atender(conn):
                 "<h1>Foto de la placa</h1>"
                 "<img src='/%s' style='max-width:100%%'>"
                 "<p><a href='/nueva'>Capturar otra foto</a></p>"
-                "<p>Servidor MCP activo: pide a Muse que haga una foto y la llamara con la tool haz_foto.</p>"
+                "<p>Servidor MCP activo: pide a Muse que haga una foto (tool haz_foto) o que encienda el LED RGB en un color (tool enciende_led).</p>"
                 "<p><a href='/config'>Configuracion MCP (token del buzon)</a></p>"
                 % nombre_foto()
             )
@@ -750,6 +895,7 @@ def servir():
 def main():
     iniciar_ota()
     cargar_mcp_config()
+    _restaurar_led()
     try:
         iniciar_camara()
     except ImportError:
