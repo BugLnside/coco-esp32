@@ -169,8 +169,9 @@ def iniciar_camara():
     registrar("El sensor entrega imagen en bruto")
     try:
         registrar("Intentando pasar a JPEG en VGA")
+        # reconfigure no acepta jpeg_quality (la calidad se fija en el constructor).
         cam.reconfigure(pixel_format=PixelFormat.JPEG, frame_size=FrameSize.VGA,
-                        jpeg_quality=85, fb_count=2, grab_mode=GrabMode.LATEST)
+                        fb_count=2, grab_mode=GrabMode.LATEST)
         ANCHO, ALTO = 640, 480
         if _captura_valida("jpeg") is not None:
             MODO = "jpeg"
@@ -239,7 +240,7 @@ def _ajustar_resolucion(ancho, alto):
     tamano = FrameSize.VGA if ancho == 640 else FrameSize.QVGA
     if MODO == "jpeg":
         cam.reconfigure(pixel_format=PixelFormat.JPEG, frame_size=tamano,
-                        jpeg_quality=85, fb_count=2, grab_mode=GrabMode.LATEST)
+                        fb_count=2, grab_mode=GrabMode.LATEST)
     else:
         cam.reconfigure(pixel_format=PixelFormat.RGB565, frame_size=tamano,
                         fb_count=2, grab_mode=GrabMode.LATEST)
@@ -434,10 +435,21 @@ def _gh_url(ruta):
     return "https://api.github.com/repos/%s/contents/%s" % (_mcp_config["repo"], ruta)
 
 
+def _peticion_http(metodo, url, cabeceras, datos=None):
+    # urequests con timeout si la version lo soporta; sin timeout una
+    # subida grande puede quedarse colgada y bloquear el buzon.
+    import urequests
+    try:
+        return urequests.request(metodo, url, headers=cabeceras, data=datos, timeout=30)
+    except (TypeError, AttributeError):
+        if metodo == "PUT":
+            return urequests.put(url, headers=cabeceras, data=datos)
+        return urequests.get(url, headers=cabeceras)
+
+
 def _gh_leer(ruta, avisar_404=False):
     # Devuelve (bytes, sha) o (None, None) si no existe.
-    import urequests
-    r = urequests.get(_gh_url(ruta), headers=_gh_cabeceras())
+    r = _peticion_http("GET", _gh_url(ruta), _gh_cabeceras())
     try:
         if r.status_code == 404:
             if avisar_404:
@@ -453,12 +465,11 @@ def _gh_leer(ruta, avisar_404=False):
 
 
 def _gh_escribir(ruta, datos_bytes, mensaje):
-    import urequests
     _viejo, sha = _gh_leer(ruta)
     cuerpo = {"message": mensaje, "content": binascii.b2a_base64(datos_bytes).decode().strip()}
     if sha:
         cuerpo["sha"] = sha
-    r = urequests.put(_gh_url(ruta), headers=_gh_cabeceras(), data=json.dumps(cuerpo))
+    r = _peticion_http("PUT", _gh_url(ruta), _gh_cabeceras(), json.dumps(cuerpo))
     try:
         if r.status_code not in (200, 201):
             raise OSError("GitHub HTTP %s al escribir %s" % (r.status_code, ruta))
@@ -501,7 +512,33 @@ def buzon_revisar():
     foto = resultado.pop("_foto_bytes", None)
     meta = resultado.pop("_meta", None)
     if foto is not None:
-        _gh_escribir(meta["foto"], foto, "MCP haz_foto %s" % id_peticion)
+        try:
+            _gh_escribir(meta["foto"], foto, "MCP haz_foto %s" % id_peticion)
+        except Exception as e:
+            # La subida fallo (p. ej. BMP VGA demasiado grande): se intenta
+            # una foto qvga y, si tambien falla, la respuesta lo cuenta en
+            # vez de dejar a Muse esperando sin respuesta.
+            print("MCP buzon: fallo subiendo la foto:", e)
+            foto = None
+            try:
+                img = capturar("qvga")
+                meta = {"foto": nombre_foto(), "bytes": len(img),
+                        "sha256": _sha256_hex(img), "ancho": ANCHO, "alto": ALTO,
+                        "formato": "jpg" if MODO == "jpeg" else "bmp"}
+                _gh_escribir(meta["foto"], img, "MCP haz_foto %s" % id_peticion)
+                resultado["content"] = [
+                    {"type": "text",
+                     "text": "Foto capturada en qvga (%dx%d, %d bytes); la subida en vga fallo (%s)."
+                             % (ANCHO, ALTO, len(img), e)},
+                    {"type": "text", "text": json.dumps(meta)},
+                ]
+                resultado["isError"] = False
+                foto = img
+            except Exception as e2:
+                resultado["content"] = [
+                    {"type": "text",
+                     "text": "La foto se capturo pero no se pudo subir al buzon: %s / %s" % (e, e2)}]
+                resultado["isError"] = True
     _gh_escribir("respuesta.json", json.dumps(respuesta).encode(), "MCP respuesta %s" % id_peticion)
     _guardar_ultimo_id(id_peticion)
     print("MCP buzon: respuesta enviada para", id_peticion)

@@ -1,9 +1,9 @@
 {
-  "version": 12,
+  "version": 13,
   "files": {
     "main.py": {
-      "sha256": "780374dd115ef6e009d0a685aa49120014f98719fa9e187ecd70eafc2c00a002",
-      "size": 25141
+      "sha256": "b4030105b64c3d34ce6652403d38a9bd6cdc9155f4893d9a9f95d748c714c0ef",
+      "size": 26997
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "MCP haz_foto: mas frames de asentamiento de exposicion tras cambiar de resolucion"
+  "notes": "MCP: reconfigure sin jpeg_quality (JPEG real), timeout HTTP y respaldo qvga si la subida vga falla"
 }
