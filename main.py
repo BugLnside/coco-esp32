@@ -433,12 +433,14 @@ def _gh_url(ruta):
     return "https://api.github.com/repos/%s/contents/%s" % (_mcp_config["repo"], ruta)
 
 
-def _gh_leer(ruta):
+def _gh_leer(ruta, avisar_404=False):
     # Devuelve (bytes, sha) o (None, None) si no existe.
     import urequests
     r = urequests.get(_gh_url(ruta), headers=_gh_cabeceras())
     try:
         if r.status_code == 404:
+            if avisar_404:
+                print("MCP buzon: GitHub 404 al leer %s (el token no ve el repo o el archivo no existe)" % ruta)
             return None, None
         if r.status_code != 200:
             raise OSError("GitHub HTTP %s al leer %s" % (r.status_code, ruta))
@@ -482,7 +484,7 @@ def _guardar_ultimo_id(valor):
 def buzon_revisar():
     if _mcp_config is None:
         return
-    contenido, _sha = _gh_leer("solicitud.json")
+    contenido, _sha = _gh_leer("solicitud.json", avisar_404=True)
     if contenido is None:
         return
     peticion = json.loads(contenido.decode())

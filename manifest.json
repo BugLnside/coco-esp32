@@ -1,9 +1,9 @@
 {
-  "version": 10,
+  "version": 11,
   "files": {
     "main.py": {
-      "sha256": "ef1936a69e924ef7e7e91403536022aac7629e19761609e58b2b150d603a1efe",
-      "size": 24907
+      "sha256": "c6f89fc06434f80a21636380af2713aaa3637312c30170db42b25b71d5c99bbe",
+      "size": 25082
     },
     "ota.py": {
       "sha256": "fa879c5a4605233bbde1f3281c13eeb11fbe740c1993271e0ef2427733adf797",
@@ -14,5 +14,5 @@
       "size": 5435
     }
   },
-  "notes": "Servidor MCP en la placa: tool haz_foto por buzon GitHub privado y POST /mcp en red local"
+  "notes": "MCP buzon: la consola avisa si GitHub devuelve 404 al leer la solicitud"
 }
